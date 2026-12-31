@@ -1,4 +1,4 @@
-﻿alembic==1.20.1
+alembic==1.20.1
 annotated-doc==0.0.7
 annotated-types==0.9.0
 anyio==4.17.0
@@ -27,3 +27,4 @@ typing-inspection==0.4.5
 typing_extensions==4.16.0
 tzdata==2026.6
 uvicorn==0.58.0
+httpx

@@ -4,13 +4,14 @@ import json
 from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.evaluator import run_bitemporal_evaluation
 from app.models import Asset, EvidenceEnvelope
 
 SourceSystem = Literal["azure", "entra_id", "github", "hris", "jira"]
@@ -38,6 +39,20 @@ class EvidenceIngestResponse(BaseModel):
     idempotency_key: str
     payload_sha256: str
     status: str
+
+
+class EvaluationRunRequest(BaseModel):
+    evidence_id: UUID
+    policy_id: UUID
+    valid_from: datetime | None = None
+
+
+class EvaluationRunResponse(BaseModel):
+    evaluation_id: UUID
+    evidence_id: UUID
+    policy_id: UUID
+    status: str
+    finding_id: UUID | None
 
 
 def _canonical_sha256(payload: dict[str, Any]) -> str:
@@ -115,4 +130,25 @@ def ingest_evidence(req: EvidenceIngestRequest, db: Session = Depends(get_db)) -
         idempotency_key=existing.idempotency_key,
         payload_sha256=existing.sha256_hash,
         status="duplicate",
+    )
+
+
+@app.post("/v1/evaluations/run", response_model=EvaluationRunResponse)
+def run_evaluation(req: EvaluationRunRequest, db: Session = Depends(get_db)) -> EvaluationRunResponse:
+    try:
+        res = run_bitemporal_evaluation(
+            db,
+            evidence_id=req.evidence_id,
+            policy_id=req.policy_id,
+            valid_from=req.valid_from,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    return EvaluationRunResponse(
+        evaluation_id=res.evaluation_id,
+        evidence_id=res.evidence_id,
+        policy_id=res.policy_id,
+        status=res.status,
+        finding_id=res.finding_id,
     )
