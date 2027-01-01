@@ -75,6 +75,13 @@ def main() -> None:
                     statements.append(tail)
 
                 for stmt in statements:
+                    cleaned = "
+".join(
+                        line for line in stmt.splitlines()
+                        if line.strip() and not line.lstrip().startswith("--")
+                    ).strip()
+                    if not cleaned:
+                        continue
                     cur.execute(stmt)
                 cur.execute(
                     "INSERT INTO schema_migrations (version, filename, checksum_sha256) VALUES (%s, %s, %s)",
