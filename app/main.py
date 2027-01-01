@@ -2,22 +2,24 @@ from datetime import datetime, timedelta
 import hashlib
 import json
 from typing import Any, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from app.audit import AuditTracer, router as audit_router
 from app.db import get_db
 from app.evaluator import run_bitemporal_evaluation
-from app.models import Asset, EvidenceEnvelope
+from app.models import Asset, EvidenceEnvelope, Policy
 
 SourceSystem = Literal["azure", "entra_id", "github", "hris", "jira"]
 DEFAULT_EVIDENCE_TTL = timedelta(days=1)
 
 app = FastAPI(title="Agentic GRC Platform", version="0.1.0")
+app.include_router(audit_router)
 
 
 class EvidenceIngestRequest(BaseModel):
@@ -51,6 +53,7 @@ class EvaluationRunResponse(BaseModel):
     evaluation_id: UUID
     evidence_id: UUID
     policy_id: UUID
+    trace_id: str
     status: str
     finding_id: UUID | None
 
@@ -134,14 +137,52 @@ def ingest_evidence(req: EvidenceIngestRequest, db: Session = Depends(get_db)) -
 
 
 @app.post("/v1/evaluations/run", response_model=EvaluationRunResponse)
-def run_evaluation(req: EvaluationRunRequest, db: Session = Depends(get_db)) -> EvaluationRunResponse:
+def run_evaluation(
+    req: EvaluationRunRequest,
+    db: Session = Depends(get_db),
+    x_trace_id: str | None = Header(default=None, alias="X-Trace-Id"),
+) -> EvaluationRunResponse:
+    policy = db.get(Policy, req.policy_id)
+    evidence = db.get(EvidenceEnvelope, req.evidence_id)
+    trace_id = x_trace_id or f"trace-{uuid4().hex}"
+    tracer = AuditTracer(db)
+
     try:
-        res = run_bitemporal_evaluation(
-            db,
-            evidence_id=req.evidence_id,
+        with tracer.start_run(
+            agent_name="bitemporal_evaluator",
+            model_provider="opa",
+            model_name="rego-policy-engine",
+            prompt_text=f"{policy.control_code if policy else req.policy_id}:{policy.version if policy else ''}",
+            system_prompt_version="v1.0.0",
+            trace_id=trace_id,
             policy_id=req.policy_id,
-            valid_from=req.valid_from,
-        )
+            policy_version=policy.version if policy else None,
+            evidence_payload=evidence.normalized_payload if evidence else None,
+            input_summary={"evidence_id": str(req.evidence_id), "policy_id": str(req.policy_id)},
+        ) as run_handle:
+            res = run_bitemporal_evaluation(
+                db,
+                evidence_id=req.evidence_id,
+                policy_id=req.policy_id,
+                valid_from=req.valid_from,
+            )
+            tracer.record_tool_call(
+                run_id=run_handle.run_id,
+                trace_id=trace_id,
+                tool_name="run_bitemporal_evaluation",
+                request_payload={"evidence_id": str(req.evidence_id), "policy_id": str(req.policy_id)},
+                response_payload={
+                    "evaluation_id": str(res.evaluation_id),
+                    "status": res.status,
+                    "finding_id": str(res.finding_id) if res.finding_id else None,
+                },
+                status="OK",
+            )
+            run_handle.output_summary = {
+                "evaluation_id": str(res.evaluation_id),
+                "status": res.status,
+                "finding_id": str(res.finding_id) if res.finding_id else None,
+            }
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -149,6 +190,7 @@ def run_evaluation(req: EvaluationRunRequest, db: Session = Depends(get_db)) -> 
         evaluation_id=res.evaluation_id,
         evidence_id=res.evidence_id,
         policy_id=res.policy_id,
+        trace_id=trace_id,
         status=res.status,
         finding_id=res.finding_id,
     )
