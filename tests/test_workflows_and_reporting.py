@@ -20,7 +20,7 @@ client = TestClient(app)
 def test_outbox_retry_backoff_and_dead_letter() -> None:
     dedup = f"dedup-test-{uuid.uuid4()}"
     try:
-            with SessionLocal() as db:
+        with SessionLocal() as db:
             enqueue_outbox_job(db, topic="jira_dispatch", dedup_key=dedup, payload={"ticket": "SEC-1"})
             enqueue_outbox_job(db, topic="jira_dispatch", dedup_key=dedup, payload={"ticket": "SEC-1"})
 
@@ -48,18 +48,10 @@ def test_outbox_retry_backoff_and_dead_letter() -> None:
             dead = record_outbox_outcome(db, job_id=job_id, success=False, error="503 upstream")
             assert dead.status == "DEAD_LETTER"
             assert dead.attempts == 2
-
-        finally:
-            with SessionLocal() as db:
-                db.execute(delete(OutboxJob).where(OutboxJob.dedup_key.like("dedup-test-%")))
-                db.commit()
-
-
     finally:
         with SessionLocal() as db:
             db.execute(delete(OutboxJob).where(OutboxJob.dedup_key.like("dedup-test-%")))
             db.commit()
-
 
 def test_exception_approval_dashboard_and_audit_packet() -> None:
     with SessionLocal() as db:
