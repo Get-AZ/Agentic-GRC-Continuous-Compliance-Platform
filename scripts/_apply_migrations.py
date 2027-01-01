@@ -3,14 +3,12 @@ import os
 from pathlib import Path
 import psycopg
 
-db_url = os.environ.get("DATABASE_URL", "postgresql://postgres:password@127.0.0.1:5433/grc")
-db_url = db_url.replace("postgresql+psycopg://", "postgresql://", 1)
-backfill = os.environ.get("BACKFILL_EXISTING", "0") == "1"
-
-files = sorted(Path("db/migrations").glob("*.sql"))
-
-
 def main() -> None:
+    raw_url = os.environ.get("DATABASE_URL", "postgresql://postgres:password@127.0.0.1:5433/grc")
+    db_url = raw_url.replace("postgresql+psycopg://", "postgresql://", 1)
+    backfill = os.environ.get("BACKFILL_EXISTING", "0") == "1"
+    files = sorted(Path("db/migrations").glob("*.sql"))
+
     with psycopg.connect(db_url) as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -38,7 +36,7 @@ def main() -> None:
 
                 if backfill and version != "005":
                     cur.execute(
-                        "INSERT INTO schema_migrations (version, filename, checksum_sha256) VALUES (%s, %s, %s)",
+                        "INSERT INTO schema_migrations (version, filename, checksum_sha256) VALUES (%s, %s, %s) ON CONFLICT (version) DO NOTHING",
                         (version, path.name, digest),
                     )
                     print(f"Backfilled {path.name} ({digest[:12]}...)")
@@ -90,7 +88,7 @@ def main() -> None:
                         continue
                     cur.execute(cleaned)
                 cur.execute(
-                    "INSERT INTO schema_migrations (version, filename, checksum_sha256) VALUES (%s, %s, %s)",
+                    "INSERT INTO schema_migrations (version, filename, checksum_sha256) VALUES (%s, %s, %s) ON CONFLICT (version) DO NOTHING",
                     (version, path.name, digest),
                 )
                 print(f"Recorded {path.name} ({digest[:12]}...)")
