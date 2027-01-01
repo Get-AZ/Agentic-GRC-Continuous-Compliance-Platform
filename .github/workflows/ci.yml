@@ -57,3 +57,11 @@ jobs:
           } else {
             Write-Host "opa CLI not installed; relying on pytest policy contract check."
           }
+
+      - name: Verify clean SQL migrations and idempotency
+        shell: pwsh
+        env:
+          DATABASE_URL: postgresql://postgres:password@127.0.0.1:5433/grc
+        run: |
+          ./scripts/apply-migrations.ps1
+          ./scripts/apply-migrations.ps1
