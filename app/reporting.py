@@ -1,4 +1,6 @@
 from datetime import datetime, timezone
+import hashlib
+import json
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import HTMLResponse
 from sqlalchemy import and_, func, select
@@ -92,8 +94,64 @@ def export_audit_packet(
     run_ids = [r.run_id for r in runs]
     calls = db.scalars(select(ToolCall).where(ToolCall.run_id.in_(run_ids))).all() if run_ids else []
 
+    body = {
+        "framework": framework,
+        "policies": [
+            {
+                "policy_id": str(p.policy_id),
+                "control_code": p.control_code,
+                "version": p.version,
+                "rego_bundle_sha256": p.rego_bundle_sha256,
+                "is_active": p.is_active,
+            }
+            for p in policies
+        ],
+        "evaluations": [
+            {
+                "evaluation_id": str(e.evaluation_id),
+                "policy_id": str(e.policy_id),
+                "asset_id": str(e.asset_id),
+                "evidence_id": str(e.evidence_id),
+                "status": e.status,
+                "reason_codes": e.reason_codes,
+                "effective_from": e.effective_from.isoformat(),
+                "evaluated_at": e.evaluated_at.isoformat(),
+                "superseded_at": e.superseded_at.isoformat() if e.superseded_at else None,
+            }
+            for e in evaluations
+        ],
+        "evidence_digests": [
+            {
+                "evidence_id": str(ev.evidence_id),
+                "source_system": ev.source_system,
+                "sha256_hash": ev.sha256_hash,
+                "collected_at": ev.collected_at.isoformat(),
+            }
+            for ev in evidences
+        ],
+        "agent_runs": [
+            {
+                "run_id": str(r.run_id),
+                "trace_id": r.trace_id,
+                "prompt_sha256": r.prompt_sha256,
+                "evidence_sha256": r.evidence_sha256,
+                "status": r.status,
+            }
+            for r in runs
+        ],
+        "tool_call_count": len(calls),
+    }
+    canonical = json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    packet_sha256 = hashlib.sha256(canonical).hexdigest()
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
+        "packet_sha256": packet_sha256,
+        **body,
+    }
+
+
+def _unused_return_placeholder() -> dict:
+    return {
         "framework": framework,
         "policies": [
             {

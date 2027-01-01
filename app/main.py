@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.audit import AuditTracer, router as audit_router
 from app.reporting import router as reporting_router
+from app.sweeps import router as sweeps_router
 from app.workflows import router as workflows_router
 from app.db import get_db
 from app.evaluator import run_bitemporal_evaluation
@@ -23,6 +24,7 @@ DEFAULT_EVIDENCE_TTL = timedelta(days=1)
 app = FastAPI(title="Agentic GRC Platform", version="0.1.0")
 app.include_router(audit_router)
 app.include_router(workflows_router)
+app.include_router(sweeps_router)
 app.include_router(reporting_router)
 
 
