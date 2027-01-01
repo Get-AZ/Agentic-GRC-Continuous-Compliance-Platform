@@ -29,7 +29,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: python -m pip install --upgrade pip && pip install -r requirements.txt pytest
-      - name: Apply migrations and seed schema
+      - name: Apply migrations and seed baseline policy
         env:
           PGPASSWORD: password
           DATABASE_URL: postgresql+psycopg://postgres:password@127.0.0.1:5433/grc
@@ -38,10 +38,19 @@ jobs:
             echo "Applying $f"
             psql -h 127.0.0.1 -p 5433 -U postgres -d grc -v ON_ERROR_STOP=1 -f "$f"
           done
-          if [ -f alembic.ini ]; then
-            alembic upgrade head
-          fi
-          python -c "from app.db import Base, engine; import app.models; Base.metadata.create_all(bind=engine)"
+          psql -h 127.0.0.1 -p 5433 -U postgres -d grc -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO policies (framework, control_code, version, title, severity, rego_bundle_sha256, is_active)
+          VALUES (
+            'SOC2',
+            'GH-BR-001',
+            '1.0.0',
+            'GitHub branch protection and required reviews',
+            'HIGH',
+            '0000000000000000000000000000000000000000000000000000000000000000',
+            true
+          )
+          ON CONFLICT DO NOTHING;
+          SQL
       - name: Run pytest
         env:
           DATABASE_URL: postgresql+psycopg://postgres:password@127.0.0.1:5433/grc
