@@ -46,3 +46,14 @@ jobs:
         env:
           DATABASE_URL: postgresql+psycopg://postgres:password@127.0.0.1:5433/grc
         run: pytest -v
+      - name: Check Rego policy contract
+        shell: pwsh
+        run: |
+          if (Get-Command opa -ErrorAction SilentlyContinue) {
+            opa check policies/
+            if (Get-ChildItem -Path policies -Filter "*_test.rego" -ErrorAction SilentlyContinue) {
+              opa test policies/
+            }
+          } else {
+            Write-Host "opa CLI not installed; relying on pytest policy contract check."
+          }

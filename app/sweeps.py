@@ -6,6 +6,7 @@ from sqlalchemy import and_, select, or_, update
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.config import DEFAULT_EXCEPTION_TTL_DAYS, MAX_EXCEPTION_TTL_DAYS
 from app.evaluator import run_bitemporal_evaluation
 from app.models import ControlEvaluation, EvidenceEnvelope, Finding, Policy
 from app.workflows import FindingException, enqueue_outbox_job, transition_finding_status
