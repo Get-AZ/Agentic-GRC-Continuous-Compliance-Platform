@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID, insert as pg_
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.db import Base, get_db
+from app.config import DEFAULT_EXCEPTION_TTL_DAYS, MAX_EXCEPTION_TTL_DAYS
 from app.models import Finding
 
 ALLOWED_FINDING_TRANSITIONS: dict[str, set[str]] = {
@@ -48,7 +49,7 @@ class FindingException(Base):
     status: Mapped[str] = mapped_column(Text, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    max_ttl_days: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("90"))
+    max_ttl_days: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text(str(DEFAULT_EXCEPTION_TTL_DAYS)))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
 
 
@@ -165,7 +166,7 @@ def request_exception(finding_id: UUID, req: ExceptionRequestIn, db: Session = D
     if finding is None:
         raise HTTPException(status_code=404, detail=f"Finding not found: {finding_id}")
 
-    max_ttl_days = 90
+    max_ttl_days = DEFAULT_EXCEPTION_TTL_DAYS
     max_expires_at = datetime.now(timezone.utc) + timedelta(days=max_ttl_days)
     if req.expires_at > max_expires_at:
         raise HTTPException(

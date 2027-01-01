@@ -15,3 +15,5 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+DEFAULT_EXCEPTION_TTL_DAYS = 90
+MAX_EXCEPTION_TTL_DAYS = 365
