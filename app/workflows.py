@@ -48,6 +48,7 @@ class FindingException(Base):
     status: Mapped[str] = mapped_column(Text, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    max_ttl_days: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("90"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
 
 
@@ -163,6 +164,14 @@ def request_exception(finding_id: UUID, req: ExceptionRequestIn, db: Session = D
     finding = db.get(Finding, finding_id)
     if finding is None:
         raise HTTPException(status_code=404, detail=f"Finding not found: {finding_id}")
+
+    max_ttl_days = 90
+    max_expires_at = datetime.now(timezone.utc) + timedelta(days=max_ttl_days)
+    if req.expires_at > max_expires_at:
+        raise HTTPException(
+            status_code=400,
+            detail=f"expires_at exceeds max_ttl_days ({max_ttl_days})",
+        )
 
     try:
         transition_finding_status(db, finding_id=finding_id, target_status="EXCEPTION_PENDING")

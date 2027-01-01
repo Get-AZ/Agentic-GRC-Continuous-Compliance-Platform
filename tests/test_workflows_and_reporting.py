@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 import uuid
 
 from fastapi.testclient import TestClient
-from sqlalchemy import and_, select
+from sqlalchemy import and_, delete, select
 
 from app.db import SessionLocal
 from app.main import app
@@ -19,34 +19,46 @@ client = TestClient(app)
 
 def test_outbox_retry_backoff_and_dead_letter() -> None:
     dedup = f"dedup-test-{uuid.uuid4()}"
-    with SessionLocal() as db:
-        enqueue_outbox_job(db, topic="jira_dispatch", dedup_key=dedup, payload={"ticket": "SEC-1"})
-        enqueue_outbox_job(db, topic="jira_dispatch", dedup_key=dedup, payload={"ticket": "SEC-1"})
+    try:
+            with SessionLocal() as db:
+            enqueue_outbox_job(db, topic="jira_dispatch", dedup_key=dedup, payload={"ticket": "SEC-1"})
+            enqueue_outbox_job(db, topic="jira_dispatch", dedup_key=dedup, payload={"ticket": "SEC-1"})
 
-        jobs = db.scalars(select(OutboxJob).where(OutboxJob.dedup_key == dedup)).all()
-        assert len(jobs) == 1
-        job_id = jobs[0].job_id
-        job = db.get(OutboxJob, job_id)
-        assert job is not None
-        job.max_attempts = 2
-        db.commit()
+            jobs = db.scalars(select(OutboxJob).where(OutboxJob.dedup_key == dedup)).all()
+            assert len(jobs) == 1
+            job_id = jobs[0].job_id
+            job = db.get(OutboxJob, job_id)
+            assert job is not None
+            job.max_attempts = 2
+            db.commit()
 
-        claimed = claim_due_outbox_jobs(db, limit=20)
-        assert any(j.job_id == job_id for j in claimed)
+            claimed = claim_due_outbox_jobs(db, limit=20)
+            assert any(j.job_id == job_id for j in claimed)
 
-        after_fail = record_outbox_outcome(db, job_id=job_id, success=False, error="503 upstream")
-        assert after_fail.status == "RETRYING"
-        assert after_fail.attempts == 1
+            after_fail = record_outbox_outcome(db, job_id=job_id, success=False, error="503 upstream")
+            assert after_fail.status == "RETRYING"
+            assert after_fail.attempts == 1
 
-        job = db.get(OutboxJob, job_id)
-        assert job is not None
-        job.next_attempt_at = datetime.now(timezone.utc) - timedelta(seconds=1)
-        db.commit()
+            job = db.get(OutboxJob, job_id)
+            assert job is not None
+            job.next_attempt_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+            db.commit()
 
-        claim_due_outbox_jobs(db, limit=20)
-        dead = record_outbox_outcome(db, job_id=job_id, success=False, error="503 upstream")
-        assert dead.status == "DEAD_LETTER"
-        assert dead.attempts == 2
+            claim_due_outbox_jobs(db, limit=20)
+            dead = record_outbox_outcome(db, job_id=job_id, success=False, error="503 upstream")
+            assert dead.status == "DEAD_LETTER"
+            assert dead.attempts == 2
+
+        finally:
+            with SessionLocal() as db:
+                db.execute(delete(OutboxJob).where(OutboxJob.dedup_key.like("dedup-test-%")))
+                db.commit()
+
+
+    finally:
+        with SessionLocal() as db:
+            db.execute(delete(OutboxJob).where(OutboxJob.dedup_key.like("dedup-test-%")))
+            db.commit()
 
 
 def test_exception_approval_dashboard_and_audit_packet() -> None:

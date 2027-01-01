@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from sqlalchemy import and_, select, update
+from datetime import timedelta
+from sqlalchemy import and_, select, or_, update
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -29,7 +30,11 @@ def sweep_evaluations(limit: int = 100, db: Session = Depends(get_db)) -> SweepR
             select(FindingException).where(
                 and_(
                     FindingException.status == "APPROVED",
-                    FindingException.expires_at <= now,
+                    or_(
+                        FindingException.expires_at <= now,
+                        (FindingException.expires_at - FindingException.created_at)
+                        > (FindingException.max_ttl_days * timedelta(days=1)),
+                    ),
                 )
             )
         ).all()
