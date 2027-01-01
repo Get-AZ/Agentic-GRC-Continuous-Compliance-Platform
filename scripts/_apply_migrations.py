@@ -37,7 +37,45 @@ def main() -> None:
                     continue
 
                 if not backfill or version == "005":
-                    cur.execute(sql)
+                    statements = []
+                buf = []
+                in_dollar_quote = False
+                dollar_tag = None
+                i = 0
+                n = len(sql)
+                while i < n:
+                    if not in_dollar_quote and sql[i] == "$":
+                        end = sql.find("$", i + 1)
+                        if end != -1 and all(c.isalnum() or c == "_" for c in sql[i + 1 : end]):
+                            tag = sql[i : end + 1]
+                            in_dollar_quote = True
+                            dollar_tag = tag
+                            buf.append(tag)
+                            i = end + 1
+                            continue
+                    elif in_dollar_quote and dollar_tag and sql.startswith(dollar_tag, i):
+                        buf.append(dollar_tag)
+                        i += len(dollar_tag)
+                        in_dollar_quote = False
+                        dollar_tag = None
+                        continue
+
+                    ch = sql[i]
+                    if ch == ";" and not in_dollar_quote:
+                        stmt = "".join(buf).strip()
+                        if stmt:
+                            statements.append(stmt)
+                        buf = []
+                    else:
+                        buf.append(ch)
+                    i += 1
+
+                tail = "".join(buf).strip()
+                if tail:
+                    statements.append(tail)
+
+                for stmt in statements:
+                    cur.execute(stmt)
                 cur.execute(
                     "INSERT INTO schema_migrations (version, filename, checksum_sha256) VALUES (%s, %s, %s)",
                     (version, path.name, digest),
