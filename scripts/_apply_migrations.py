@@ -36,8 +36,15 @@ def main() -> None:
                         raise SystemExit(f"Checksum mismatch for {path.name}")
                     continue
 
-                if not backfill or version == "005":
-                    statements = []
+                if backfill and version != "005":
+                    cur.execute(
+                        "INSERT INTO schema_migrations (version, filename, checksum_sha256) VALUES (%s, %s, %s)",
+                        (version, path.name, digest),
+                    )
+                    print(f"Backfilled {path.name} ({digest[:12]}...)")
+                    continue
+
+                statements = []
                 buf = []
                 in_dollar_quote = False
                 dollar_tag = None
