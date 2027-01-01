@@ -38,17 +38,10 @@ jobs:
             echo "Applying $f"
             psql -h 127.0.0.1 -p 5433 -U postgres -d grc -v ON_ERROR_STOP=1 -f "$f"
           done
-          psql -h 127.0.0.1 -p 5433 -U postgres -d grc -v ON_ERROR_STOP=1 <<'SQL'
-          INSERT INTO policies (control_code, framework, version, rego_bundle_sha256, is_active)
-          VALUES (
-            'GH-BR-001',
-            'SOC2',
-            '1.0.0',
-            '0000000000000000000000000000000000000000000000000000000000000000',
-            true
-          )
-          ON CONFLICT (control_code, version) DO NOTHING;
-          SQL
+          for f in db/seeds/*.sql; do
+            echo "Seeding $f"
+            psql -h 127.0.0.1 -p 5433 -U postgres -d grc -v ON_ERROR_STOP=1 -f "$f"
+          done
       - name: Run pytest
         env:
           DATABASE_URL: postgresql+psycopg://postgres:password@127.0.0.1:5433/grc
