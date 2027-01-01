@@ -1,3 +1,5 @@
+[![CI](https://github.com/Get-AZ/Agentic-GRC-Continuous-Compliance-Platform/actions/workflows/ci.yml/badge.svg)](https://github.com/Get-AZ/Agentic-GRC-Continuous-Compliance-Platform/actions/workflows/ci.yml)
+
 
 ## Architecture & Operations
 
