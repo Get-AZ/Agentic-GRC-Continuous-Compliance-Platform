@@ -63,5 +63,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:password@127.0.0.1:5433/grc
         run: |
+          $env:BACKFILL_EXISTING = "1"
           ./scripts/apply-migrations.ps1
+          $env:BACKFILL_EXISTING = "0"
           ./scripts/apply-migrations.ps1
