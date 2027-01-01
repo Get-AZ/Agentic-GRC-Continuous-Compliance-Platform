@@ -39,17 +39,15 @@ jobs:
             psql -h 127.0.0.1 -p 5433 -U postgres -d grc -v ON_ERROR_STOP=1 -f "$f"
           done
           psql -h 127.0.0.1 -p 5433 -U postgres -d grc -v ON_ERROR_STOP=1 <<'SQL'
-          INSERT INTO policies (framework, control_code, version, title, severity, rego_bundle_sha256, is_active)
+          INSERT INTO policies (control_code, framework, version, rego_bundle_sha256, is_active)
           VALUES (
-            'SOC2',
             'GH-BR-001',
+            'SOC2',
             '1.0.0',
-            'GitHub branch protection and required reviews',
-            'HIGH',
             '0000000000000000000000000000000000000000000000000000000000000000',
             true
           )
-          ON CONFLICT DO NOTHING;
+          ON CONFLICT (control_code, version) DO NOTHING;
           SQL
       - name: Run pytest
         env:
